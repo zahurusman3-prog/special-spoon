@@ -1,56 +1,14 @@
-name: Docker Android Phone with Web UI
-on: workflow_dispatch
-
-jobs:
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    
-    steps:
-    - name: Start Android with noVNC
+    - name: Setup External Web Interface
       run: |
-        # Stop any existing containers
-        docker rm -f android-phone 2>/dev/null || true
+        # Stop the failing web services in container
+        docker exec android-phone pkill -f websockify || true
+        docker exec android-phone pkill -f novnc || true
         
-        # Run Android with built-in noVNC
-        docker run -d \
-          --name android-phone \
-          --privileged \
-          -v /dev/kvm:/dev/kvm \
-          -p 5900:5900 \  # VNC port
-          -p 6080:6080 \  # noVNC port
-          -p 4723:4723 \
-          -e EMULATOR_ARGS="-no-window -gpu off -no-audio -no-boot-anim" \
-          -e TURN_OFF_SCREEN=false \
-          --device /dev/kvm \
-          budtmo/docker-android:latest
-          
-        echo "Waiting for Android to boot..."
-        sleep 120
-        
-        # Check if container is running
-        docker ps
-        docker logs android-phone --tail 20
-        
-    - name: Fix Web Interface
-      run: |
-        echo "=== SETUP WEB ACCESS ==="
-        
-        # Install noVNC on host system
+        # Install and run noVNC on the host
         sudo apt update
-        sudo apt install -y novnc websockify x11vwa
+        sudo apt install -y novnc websockify python3-websockify
         
-        # Start noVNC web interface
-        websockify --web /usr/share/novnc/ 6080 localhost:5900 &
+        # Start noVNC that proxies to container's VNC
+        websockify --web /usr/share/novnoc/ 6080 localhost:5900 --daemon
         
-        echo "Web interface started on port 6080"
-        sleep 10
-        
-    - name: Start Cloudflare Tunnel
-      run: |
-        wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
-        sudo dpkg -i cloudflared-linux-amd64.deb
-        
-        echo "=== ANDROID PHONE READY ==="
-        echo "🌐 Visit the URL below to access your Android phone:"
-        cloudflared tunnel --url http://localhost:6080
+        echo "External web interface setup complete"
