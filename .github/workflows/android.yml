@@ -17,11 +17,11 @@ jobs:
           --name android-phone \
           --privileged \
           -v /dev/kvm:/dev/kvm \
-          -p 6080:6080 \
+          -p 5900:5900 \  # VNC port
+          -p 6080:6080 \  # noVNC port
           -p 4723:4723 \
           -e EMULATOR_ARGS="-no-window -gpu off -no-audio -no-boot-anim" \
           -e TURN_OFF_SCREEN=false \
-          -e APK="/apk/app-debug.apk" \
           --device /dev/kvm \
           budtmo/docker-android:latest
           
@@ -30,14 +30,27 @@ jobs:
         
         # Check if container is running
         docker ps
-        docker logs android-phone
+        docker logs android-phone --tail 20
         
-    - name: Setup Cloudflare Tunnel
+    - name: Fix Web Interface
+      run: |
+        echo "=== SETUP WEB ACCESS ==="
+        
+        # Install noVNC on host system
+        sudo apt update
+        sudo apt install -y novnc websockify x11vwa
+        
+        # Start noVNC web interface
+        websockify --web /usr/share/novnc/ 6080 localhost:5900 &
+        
+        echo "Web interface started on port 6080"
+        sleep 10
+        
+    - name: Start Cloudflare Tunnel
       run: |
         wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
         sudo dpkg -i cloudflared-linux-amd64.deb
         
-        echo "=== ANDROID PHONE ACCESS ==="
-        echo "If the URL below shows 'connection refused', wait 2-3 minutes then refresh"
-        echo "The Android system takes time to boot completely"
+        echo "=== ANDROID PHONE READY ==="
+        echo "🌐 Visit the URL below to access your Android phone:"
         cloudflared tunnel --url http://localhost:6080
